@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Read only on the controller. No boot or mount changes.
+uname -m
+grep -E 'MemTotal|MemAvailable|SwapFree' /proc/meminfo
+for app in chromium firefox epiphany; do
+  if command -v "$app" >/dev/null; then "$app" --version; fi
+done
+command -v certutil || echo "No certutil for Chromium trust setup"
+grep -iE 'touch|apple.z2|multitouch' /proc/bus/input/devices || echo "Check touch in the browser"
+findmnt -no FSTYPE / || true

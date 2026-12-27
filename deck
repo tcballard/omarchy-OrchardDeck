@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Host-only terminal controls. Never pass a code as an argument."""
+
+import ipaddress
+import json
+import os
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+cfg = Path.home() / ".config/tcballard.deck/tls"
+args = sys.argv[1:]
+os.umask(0o077)
+if len(args) == 2 and args[0] == "certificate":
+    ip = ipaddress.IPv4Address(args[1])
+    cfg.mkdir(mode=0o700, parents=True, exist_ok=False)
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+            "-nodes",
+            "-days",
+            "90",
+            "-subj",
+            "/CN=Deck",
+            "-addext",
+            "subjectAltName=IP:" + str(ip),
+            "-addext",
+            "basicConstraints=critical,CA:FALSE",
+            "-addext",
+            "keyUsage=critical,digitalSignature",
+            "-addext",
+            "extendedKeyUsage=serverAuth",
+            "-keyout",
+            cfg / "key.pem",
+            "-out",
+            cfg / "host.pem",
+        ],
+        check=True,
+    )
+    print("Public certificate", cfg / "host.pem")
+    subprocess.run(
+        ["openssl", "x509", "-in", cfg / "host.pem", "-noout", "-fingerprint", "-sha256"],
+        check=True,
+    )
+elif args == ["open"]:
+    os.execlp("omarchy-shell", "omarchy-shell", "shell", "summon", "tcballard.deck", "{}")
+elif args in (["status"], ["pair"], ["pause"]) or len(args) == 2 and args[0] in ("share", "revoke"):
+    if args == ["pair"] and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        sys.exit("Pair at the host terminal")
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(6)
+        try:
+            sock.connect(str(Path(os.environ["XDG_RUNTIME_DIR"]) / "tcballard.deck/host.sock"))
+            sock.sendall((" ".join(args) + "\n").encode())
+            reply = sock.makefile().readline().strip()
+        except OSError:
+            sys.exit("Deck unavailable. Check the plugin and desktop session.")
+    if not reply or reply.startswith("Error"):
+        sys.exit(reply or "No response")
+    if args == ["pair"]:
+        import select
+
+        print("\033[?1049h\033[2J\033[HOne use • 90 seconds • Enter to hide\n\n", reply, flush=True)
+        try:
+            if select.select([sys.stdin], [], [], 90)[0]:
+                input()
+        finally:
+            print("\033[2J\033[?1049l", end="", flush=True)
+    else:
+        print(json.dumps(json.loads(reply), indent=2) if args == ["status"] else reply)
+else:
+    sys.exit("Usage: ./deck open | status | certificate IP | share IP | pair | revoke ID | pause")

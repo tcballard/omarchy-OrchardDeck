@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.log
+test-results/
+
+dist/
+.ruff_cache/
+.venv/

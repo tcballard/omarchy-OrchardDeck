@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+  --btop|--headless-btop)
+    binary=$(command -v btop) || { echo "Install btop on this Linux host first" >&2; exit 1; }
+    args=(--native-btop "$binary")
+    if [[ $1 == --btop ]]; then args+=(--interactive); fi
+    exec python3 tests/browser.py "${args[@]}" ;;
+  --record) exec python3 tests/browser.py --record ;;
+  --headless) exec python3 tests/browser.py ;;
+  "") exec python3 tests/browser.py --interactive ;;
+  *) echo 'Usage: demo/run [--headless|--record|--btop|--headless-btop]' >&2; exit 2 ;;
+esac

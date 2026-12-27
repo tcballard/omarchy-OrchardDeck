@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0e16">
+<title>Omarchy Deck</title>
+<link rel="stylesheet" href="/deck.css">
+<script src="/deck.js" defer></script>
+<body>
+<header>
+  <div class="brand" aria-label="Omarchy Deck">
+    <svg viewBox="0 0 44 24" aria-hidden="true"><path d="M1 23L12 1h7L8 23zm12 0L24 1h7L20 23zm12 0L36 1h7L32 23z"/></svg>
+    <strong>Deck</strong>
+  </div>
+  <nav hidden id="tools" aria-label="Deck pages">
+    <button id="desktop">Desktop</button>
+    <button id="plugins">Plugins</button>
+    <button id="btop">btop</button>
+    <button id="quick">Quick</button>
+    <button id="edit">Edit</button>
+  </nav>
+  <div id="identity"><span id="status" role="status">Connecting</span><b id="host"></b></div>
+  <button id="settings" title="Deck settings" aria-label="Deck settings" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round">
+      <path d="M10 2h4l.7 2.6 2 .9 2.4-1.3 2.8 3-1.5 2.3.6 1.8 2 1v3l-2.6.8-1 1.8.8 2.1-3.5 2-1.8-1.9-2.2.2L11 22H8l-.8-2.6-2-1-2.2.4-1.7-3.5 1.9-1.7-.1-2.1-2-1.6 1.8-3.5 2.5.4 1.8-1.6L7.6 3Z" transform="translate(.7 .5) scale(.94)"/>
+      <circle cx="12" cy="12" r="3.6"/>
+    </svg>
+  </button>
+  <div id="editTools" hidden>
+    <button id="undo" aria-label="Undo">↶</button><button id="done">Done</button>
+  </div>
+</header>
+<main id="pair" hidden>
+  <form autocomplete="off">
+    <h1>Pair this device</h1>
+    <label>Device name<input id="name" maxlength="24" required placeholder="iPad mini"></label>
+    <label>One-use code<input id="code" type="password" autocomplete="off" required inputmode="numeric" maxlength="8" pattern="[0-9]{8}"></label>
+    <button>Request access</button>
+  </form>
+</main>
+<main id="controls" hidden>
+  <div id="board">
+    <div id="layout">
+      <div id="editTitle" hidden>Desktop <span>5 × 3</span></div>
+      <section id="grid" aria-label="Desktop controls"></section>
+      <div id="sizes" hidden>
+        <strong>Panel size</strong>
+        <div id="formats"></div>
+        <button id="remove" aria-label="Remove panel"></button>
+      </div>
+    </div>
+    <aside id="catalog" hidden>
+      <h2>Plugins</h2>
+      <input id="search" type="search" placeholder="Search plugins" aria-label="Search plugins">
+      <div id="choices"></div>
+      <button id="defaults">Reset layout</button>
+    </aside>
+  </div>
+  <div id="monitor" hidden>
+    <div id="monitorHead">
+      <b id="source">btop</b>
+      <span id="upTime"></span>
+      <span id="sampleStatus" role="status">Reading host…</span>
+      <button id="maximise" aria-label="Full screen"></button>
+    </div>
+    <div id="monitorBlocks" hidden>
+      <article id="processor" class="instrument">
+        <h2>CPU</h2>
+        <div class="summary">
+          <div class="hero"><b id="cpuTotal"></b><span id="loads"></span></div>
+          <svg id="cpuPlot" role="img" aria-label="CPU history" viewBox="0 0 600 140" preserveAspectRatio="none"></svg>
+          <div class="axis"><span id="age"></span><span>now</span></div>
+        </div>
+        <div id="threads"></div>
+      </article>
+      <div class="metrics">
+        <article id="capacity" class="instrument">
+          <h2>Memory &amp; disk</h2>
+          <div id="capacities"></div>
+        </article>
+        <article class="instrument" id="throughput">
+          <h2>Network</h2>
+          <div class="traffic"><b id="incoming"></b><b id="outgoing"></b></div>
+          <svg id="netPlot" role="img" aria-label="Download and upload rates" viewBox="0 0 600 140" preserveAspectRatio="none"></svg>
+        </article>
+      </div>
+      <article class="instrument" id="groups">
+        <h2>Processes</h2>
+        <div class="gRow gHead"><span>App</span><span>Count</span><button id="sortCpu">CPU</button><button id="sortRam">RAM</button></div>
+        <div id="apps"></div>
+      </article>
+    </div>
+  </div>
+  <div id="panels" hidden>
+    <article id="usage"><h2>Agents</h2><div id="providers"></div></article>
+    <div class="side">
+      <article><button id="openMonitor">btop ↗</button><h2>System</h2><div id="resources"></div></article>
+      <article><h2>Enabled plugins</h2><div id="inventory"></div></article>
+    </div>
+  </div>
+  <section id="system" hidden aria-label="System"></section>
+  <footer id="mixer">
+    <div class="player">
+      <div class="cover" aria-hidden="true"></div>
+      <div class="track">
+        <div><strong id="playstate"></strong><span id="timing"></span></div>
+        <svg id="progress" role="img" aria-label="Playback progress" viewBox="0 0 240 32" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="transport">
+        <button id="rewind" aria-label="Back ten seconds" title="Back ten seconds"></button>
+        <button id="toggle"></button>
+        <button id="forward" aria-label="Forward ten seconds" title="Forward ten seconds"></button>
+      </div>
+    </div>
+    <div id="sliders"></div>
+  </footer>
+</main>
+<dialog id="prefs">
+  <h2>Deck settings</h2>
+  <p id="machine"></p>
+  <p id="outside"></p>
+  <p>Workspace illustrations are shortcuts. Themes opens the picker on the host. The sun dims Deck on this screen.</p>
+  <button id="switch">System</button>
+  <button id="expand">Full screen</button>
+  <button id="leave">Disconnect</button>
+  <button id="dismiss">Done</button>
+</dialog>
+<dialog id="authorize">
+  <h2 id="question"></h2><p id="effect"></p>
+  <button id="yes">Confirm</button><button id="no">Cancel</button>
+</dialog>
+<dialog id="today"><h2>Local time</h2><p id="dateInfo"></p><form method="dialog"><button>Done</button></form></dialog>
+<dialog id="watch">
+  <h2>Stopwatch</h2>
+  <p id="elapsed"></p>
+  <button id="start">Start</button>
+  <button id="zero">Reset</button>
+  <button id="closeWatch">Done</button>
+</dialog>
+<div id="notice" role="alert" hidden></div>
+</body>
+</html>

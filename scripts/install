@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+target="$HOME/.config/omarchy/plugins/tcballard.deck"
+[[ ! -e "$target" && ! -L "$target" ]] || { echo "Preserving existing $target"; exit 1; }
+./scripts/check-host
+./scripts/build
+mkdir -p "$(dirname "$target")"
+mkdir "$target"
+tar -xzf dist/tcballard.deck.tar.gz --strip-components=1 -C "$target"
+omarchy plugin validate "$target"
+omarchy-shell shell rescanPlugins
+printf 'Installed. Run omarchy plugin enable tcballard.deck\n'

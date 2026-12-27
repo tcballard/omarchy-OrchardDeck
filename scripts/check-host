@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Read-only checks. Run in the active Omarchy terminal.
+set -eu
+cd "$(dirname "$0")/.."
+for cmd in omarchy omarchy-shell omarchy-theme-list omarchy-theme-set; do
+  command -v "$cmd" || { echo "Missing $cmd"; exit 1; }
+done
+omarchy version
+omarchy plugin validate .
+omarchy-shell shell ping
+/usr/bin/python3 -I -c 'import sys,aiohttp; assert sys.version_info >= (3,11); print("aiohttp",aiohttp.__version__)'
+printf '\nInstalled theme IDs\n'
+omarchy-theme-list --folders
+printf '\nCurrent theme\n'
+cat "$HOME/.local/state/omarchy/current/theme.name"
+printf '\nWorkspace, player and audio\n'
+hyprctl -j activeworkspace | jq .id || true
+playerctl status || true
+wpctl get-volume @DEFAULT_AUDIO_SINK@ || true
+printf '\nRemote checks require false and no, respectively\n'
+timeout 2 omarchy-shell lock isLocked || echo unavailable
+timeout 2 loginctl show-session "${XDG_SESSION_ID:-self}" -p LockedHint --value || echo unavailable
+ip -br -4 addr || true
+if [[ -x /usr/bin/btop ]]; then
+  /usr/bin/btop -V || true
+else
+  echo 'Optional btop missing. Deck can still use Linux counters.'
+fi

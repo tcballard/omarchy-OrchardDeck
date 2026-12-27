@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "tcballard.deck",
+  "name": "Deck",
+  "version": "0.0.1",
+  "author": "Tom Ballard",
+  "license": "MIT",
+  "description": "Control this desktop from a paired touchscreen or the local panel.",
+  "kinds": [
+    "service",
+    "panel"
+  ],
+  "entryPoints": {
+    "service": "Service.qml",
+    "panel": "Panel.qml"
+  }
+}
