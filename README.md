@@ -10,9 +10,14 @@ Deck is an Omarchy Quattro shell plugin (`tcballard.deck`). The XPS hosts a serv
 
 ## Go wireless after Orchard boots
 
-Use your normal iPad boot method. With both devices on trusted Wi-Fi and Deck [installed on the XPS](#run-on-omarchy), run `./deck-wifi host`. Copy just deck-wifi and the public host.pem to the mini. Run `./deck-wifi open host.pem` there and compare the fingerprints. Pair with `./deck pair` on the XPS and approve in Devices. Later the iPad needs only `./deck-wifi open` and a valid grant.
+Pair using the screens after [one-time installation](docs/wifi.md#install-the-launchers-once). The build includes a Deck menu shortcut for the XPS and a small optional Qt launcher for the tablet. No terminal or certificate transfer is needed to pair.
 
-Follow the [Wi-Fi setup and unplug checks](docs/wifi.md) before removing the cable. Keep USB attached if the iPad depends on the host for storage or power, or if you are unsure.
+1. On the XPS, open **Deck → Devices**, choose a private Wi-Fi address and tap **Start sharing**.
+2. On the iPad, open **Deck Controller**, enter the IP, tap **Check host** and compare all four rows on both screens before trusting it.
+3. On the XPS tap **Pair device**. Enter the eight digits on the tablet and tap **Request access**.
+4. Match the request ID and approve only the desired controls in Devices. **Pause all** stops sharing.
+
+Boot Orchard normally and [check USB independence](docs/wifi.md#pair-from-the-screens) before unplugging. Leave the cable attached whenever unsure.
 
 ## Run the local demo
 
@@ -79,7 +84,7 @@ The screenshot shows an edited layout. In Edit, remove Lock, replace Stopwatch w
 
 The playback strip contains one play/pause button. Ten-second seeking requires a known position and duration. The cover is decorative. Drag the speaker slider for master volume and the sun slider to dim Deck in this browser. Both accept arrow keys. Settings contains player volume, browser full screen, System and Disconnect.
 
-## Pair and stop
+## Optional terminal controls
 
 Follow [the trust and pairing instructions](docs/pairing.md) before sharing. Use an actual private host IP. Example host commands follow.
 

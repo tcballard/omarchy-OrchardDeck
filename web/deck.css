@@ -398,3 +398,21 @@ nav{gap:clamp(14px,2.7vw,54px)}
   #source{font-size:1.23em}
 }
 @media(max-width:390px){#upTime{display:none}nav{gap:2vw}nav button{font-size:13px}}
+
+/* Keep pairing operable on Orchard with no system keyboard. */
+#pair{overflow:auto;min-height:0}
+#pair form{padding:10px 0 20px;gap:12px}
+#pair h1,#approval h1{font-size:25px}
+#pair .hint,#approval div{color:var(--dim);line-height:1.45}
+#pair .hint b{color:var(--blue)}
+#digits{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#digits button{margin:0;background:var(--surface);color:var(--ink);font:600 18px var(--mono);min-height:50px}
+#digits button:active{background:var(--blue);color:var(--base)}
+#code{font:600 20px var(--mono);letter-spacing:.15em}
+#approval{margin:auto;text-align:center;width:min(90%,430px)}
+#matchID{display:block;margin:20px 0;font:700 34px var(--mono);color:var(--blue);letter-spacing:.1em}
+@media(min-width:670px) and (orientation:landscape){
+  #pair form{width:min(96%,740px);grid-template-columns:1fr .85fr;column-gap:34px}
+  #digits{grid-column:2;grid-row:1/6}
+  #digits button{font-size:21px}
+}

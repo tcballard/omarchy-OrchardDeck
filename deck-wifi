@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in Linux Wi-Fi launcher. Copy this file and only host.pem to Orchard."""
+"""Opt-in Linux Wi-Fi launcher. Launch the touch UI or use the optional CLI."""
 
 import argparse
 import hashlib
@@ -18,6 +18,7 @@ import tempfile
 DECK = Path(__file__).resolve().with_name("deck")
 TLS = Path.home() / ".config/tcballard.deck/tls"
 PROFILE = Path.home() / ".local/share/deck-wifi"
+TOUCH = PROFILE.with_name("deck-controller")
 PORT = 8743
 
 
@@ -66,7 +67,11 @@ def storage():
     try:
         for path in ("/", "/usr", "/var", str(Path.home())):
             device, fs = run("findmnt", "-rn", "-o", "MAJ:MIN,FSTYPE", "-T", path).split()
-            if not re.fullmatch(r"[0-9]+:[0-9]+", device) or fs not in ("ext4", "f2fs", "xfs"):
+            if not re.fullmatch(r"[0-9]+:[0-9]+", device) or fs not in (
+                "ext4",
+                "f2fs",
+                "xfs",
+            ):
                 return False
             block = (Path("/sys/dev/block") / device).resolve(strict=True)
             if not re.fullmatch(r"asp[0-9]+n[0-9]+(p[0-9]+)?", block.name):
@@ -224,32 +229,325 @@ def controller(cert, check):
         ):
             raise ValueError("Cancelled. No trust imported.")
         setup_profile(PROFILE, pem)
+    launch_browser(ip)
+
+
+def launch_browser(ip, folder=None):
+    folder = folder or PROFILE
+    browser = shutil.which("chromium")
+    if not browser:
+        raise ValueError("Chromium unavailable.")
     print("Opening Deck. Never proceed past a certificate warning.", flush=True)
     os.execve(
         browser,
         [
             browser,
-            "--user-data-dir=" + str(PROFILE / "profile"),
+            "--user-data-dir=" + str(folder / "profile"),
             "--no-first-run",
             "--no-default-browser-check",
             "--no-proxy-server",
             "--start-fullscreen",
             f"--app=https://{ip}:{PORT}/",
         ],
-        browser_env(PROFILE),
+        browser_env(folder),
     )
+
+
+def fingerprint_rows(pem):
+    digest = identity(pem).replace(":", "")
+    return "\n".join(
+        "  ".join(digest[i : i + 4] for i in range(n, n + 16, 4)) for n in range(0, 64, 16)
+    )
+
+
+def candidate(ip, source, port=PORT):
+    # Collect only the public leaf. No HTTP, credentials, or application data.
+    # This certificate remains untrusted until compared on both displays.
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    with socket.create_connection((ip, port), timeout=4, source_address=(source, 0)) as sock:
+        with ctx.wrap_socket(sock, server_hostname=ip) as stream:
+            der = stream.getpeercert(binary_form=True)
+    if not der or len(der) > 11000:
+        raise ValueError("Unexpected certificate.")
+    return ssl.DER_cert_to_PEM_cert(der)
+
+
+def inspect_host(ip):
+    if not private(ip):
+        raise ValueError("Enter the private Wi-Fi IP shown in Deck.")
+    source = route(ip)
+    pem = candidate(ip, source)
+    with tempfile.TemporaryDirectory() as tmp:
+        leaf = Path(tmp) / "host.pem"
+        leaf.write_text(pem, encoding="ascii")
+        if address(leaf) != ip or "CA:FALSE" not in run(
+            "openssl", "x509", "-in", leaf, "-noout", "-ext", "basicConstraints"
+        ):
+            raise ValueError("Expected a single Deck host certificate for this IP.")
+    verify(ip, source, pem)
+    return pem, storage()
+
+
+def gui_profile(pem):
+    return TOUCH / identity(pem).replace(":", "")
+
+
+def saved_leaf():
+    if TOUCH.is_symlink():
+        raise ValueError("Unsafe profile location.")
+    if not TOUCH.exists():
+        return None
+    meta = TOUCH.stat()
+    if meta.st_uid != os.getuid() or meta.st_mode & 0o077:
+        raise ValueError("Expected a private browser profile.")
+    saved = TOUCH / "last.pem"
+    return read_cert(saved) if saved.exists() else None
+
+
+def enrol(ip, pem, previous):
+    # Recheck the exact candidate after the user has compared both displays.
+    verify(ip, route(ip), pem)
+    if previous != saved_leaf():
+        raise ValueError("Profile changed. Reopen Deck.")
+    folder = gui_profile(pem)
+    if folder.is_symlink():
+        raise ValueError("Unsafe profile location.")
+    if not folder.exists():
+        setup_profile(folder, pem)
+    meta = folder.stat()
+    if meta.st_uid != os.getuid() or meta.st_mode & 0o077 or read_cert(folder / "host.pem") != pem:
+        raise ValueError("Saved host mismatch.")
+    with tempfile.NamedTemporaryFile("w", dir=TOUCH, delete=False) as out:
+        out.write(pem)
+    os.replace(out.name, TOUCH / "last.pem")
+    return True
+
+
+def gui_window():
+    from PySide6.QtCore import Qt, QThread, Signal
+    from PySide6.QtWidgets import (
+        QGridLayout,
+        QHBoxLayout,
+        QLabel,
+        QLineEdit,
+        QPushButton,
+        QVBoxLayout,
+        QWidget,
+    )
+
+    class Job(QThread):
+        result = Signal(object)
+
+        def __init__(self, task):
+            super().__init__()
+            self.task = task
+
+        def run(self):
+            try:
+                self.result.emit(self.task())
+            except (
+                OSError,
+                ValueError,
+                subprocess.SubprocessError,
+                KeyError,
+                IndexError,
+            ):
+                self.result.emit(None)
+
+    class Launcher(QWidget):
+        def __init__(self):
+            super().__init__()
+            self.setWindowTitle("Deck Controller")
+            self.setStyleSheet("""
+                QWidget { background:#0e0f17; color:#dee4ff; font:18px sans-serif }
+                QLabel#title { font:bold 28px monospace; color:#7aa2f7 }
+                QLabel#fingerprint { font:bold 23px monospace; color:#7dcfff }
+                QPushButton,QLineEdit { background:#202334; border:1px solid #424965;
+                    border-radius:10px; min-height:48px; padding:1px 12px }
+                QPushButton:focus,QLineEdit:focus { border:2px solid #ffcf88 }
+                QPushButton#next { background:#7aa2f7; color:#0e0f17; font-weight:bold }
+                QPushButton:pressed { background:#485580 }
+                QPushButton:disabled { color:#828bad }
+                QLineEdit { font:24px monospace }
+            """)
+            self.job = None
+            self.pem = self.old = None
+            self.confirming = False
+            body = QVBoxLayout(self)
+            card = QWidget()
+            card.setFixedWidth(500)
+            body.addWidget(card, 0, Qt.AlignCenter)
+            box = QVBoxLayout(card)
+            box.setSpacing(12)
+
+            def label(name, text=""):
+                item = QLabel(text)
+                item.setObjectName(name)
+                item.setTextFormat(Qt.PlainText)
+                item.setWordWrap(True)
+                box.addWidget(item)
+                return item
+
+            def key(name, title, fn):
+                b = QPushButton(title)
+                b.setObjectName(name)
+                b.clicked.connect(fn)
+                return b
+
+            label("title", "/// Deck    Wi-Fi")
+            self.note = label("note")
+            self.ip = QLineEdit()
+            self.ip.setPlaceholderText("XPS Wi-Fi address")
+            self.ip.setMaxLength(15)
+            self.ip.setAccessibleName("XPS Wi-Fi address")
+            self.ip.returnPressed.connect(self.advance)
+            box.addWidget(self.ip)
+            self.pad = QWidget()
+            keys = QGridLayout(self.pad)
+            keys.setContentsMargins(0, 0, 0, 0)
+            for n, c in enumerate("123456789.0⌫"):
+                fn = self.ip.backspace if c == "⌫" else lambda checked=False, d=c: self.ip.insert(d)
+                keys.addWidget(key("digit" + str(n), c, fn), n // 3, n % 3)
+            box.addWidget(self.pad)
+            self.hash = label("fingerprint")
+            self.warning = label("warning")
+            self.warning.setStyleSheet("color:#e0af68;font-size:16px")
+            actions = QHBoxLayout()
+            self.back = key("back", "Close", self.retreat)
+            self.go = key("next", "Check host", self.advance)
+            actions.addWidget(self.back)
+            actions.addWidget(self.go, 1)
+            box.addLayout(actions)
+            self.entry()
+            try:
+                self.old = saved_leaf()
+                if self.old:
+                    self.ip.setText(address(TOUCH / "last.pem"))
+                    self.ip.selectAll()
+            except (OSError, ValueError, subprocess.SubprocessError, IndexError):
+                self.note.setText(
+                    "Cannot read your saved host. Check OpenSSL and the private profile."
+                )
+                self.go.setEnabled(False)
+
+        def entry(self):
+            self.confirming = False
+            self.pad.show()
+            self.ip.setReadOnly(False)
+            self.hash.hide()
+            self.warning.setText("Keep USB attached while checking Wi-Fi and storage.")
+            self.note.setText("On the XPS, open Deck → Devices → Start sharing. Enter its IP here.")
+            self.go.setText("Check host")
+            self.back.setText("Close")
+
+        def retreat(self):
+            if self.confirming:
+                self.entry()
+            else:
+                self.close()
+
+        def closeEvent(self, event):
+            if self.job and self.job.isRunning():
+                event.ignore()
+            else:
+                super().closeEvent(event)
+
+        def advance(self):
+            if not self.go.isEnabled():
+                return
+            ip = self.ip.text().strip()
+            if not self.confirming:
+                try:
+                    if not private(ip):
+                        raise ValueError
+                except ValueError:
+                    self.note.setText("Enter the private IPv4 address shown on the XPS.")
+                    return
+            elif not shutil.which("chromium") or not shutil.which("certutil"):
+                self.note.setText("Deck needs Chromium and NSS certutil on this device.")
+                return
+            self.setEnabled(False)
+            self.note.setText("Checking Wi-Fi and host identity…")
+            self.job = Job(
+                (lambda: enrol(ip, self.pem, self.old))
+                if self.confirming
+                else (lambda: inspect_host(ip))
+            )
+            self.job.result.connect(self.finish)
+            self.job.start()
+
+        def finish(self, result):
+            self.job.wait()
+            self.setEnabled(True)
+            if self.confirming:
+                try:
+                    if result is True:
+                        launch_browser(self.ip.text().strip(), gui_profile(self.pem))
+                except (OSError, ValueError):
+                    pass
+                self.entry()
+                self.note.setText(
+                    "Could not open the verified host. Close other Deck windows and check Wi-Fi."
+                )
+                return
+            if not result:
+                self.note.setText(
+                    "Cannot verify this host. Check sharing, Wi-Fi, the IP and both clocks."
+                )
+                return
+            self.pem, local = result
+            self.confirming = True
+            self.pad.hide()
+            self.ip.setReadOnly(True)
+            self.hash.setText(fingerprint_rows(self.pem))
+            self.hash.show()
+            self.warning.setText(
+                "Internal storage detected. Confirm battery and USB independence before unplugging."
+                if local
+                else "Keep USB attached. Independent storage is unconfirmed."
+            )
+            self.back.setText("Back")
+            if self.old == self.pem:
+                self.note.setText(
+                    "Saved host verified. Choose Pair device on the XPS if Deck asks for a code."
+                )
+                self.go.setText("Open Deck")
+            else:
+                self.note.setText(
+                    ("Host changed. " if self.old else "")
+                    + "Compare all four rows with Deck on the XPS. Go back if any differ."
+                )
+                self.go.setText("Trust new host and open" if self.old else "They match · Open Deck")
+
+    return Launcher()
+
+
+def gui():
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication(["Deck Controller"])
+    window = gui_window()
+    window.showFullScreen()
+    return app.exec()
 
 
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description="Deck on trusted private Wi-Fi")
     commands = parser.add_subparsers(dest="mode", required=True)
+    commands.add_parser("gui", help="Touch pairing and launch")
     commands.add_parser("host", help="Start sharing on the XPS").add_argument("ip", nargs="?")
     for name in ("open", "check"):
         commands.add_parser(
-            name, help="Launch Chromium" if name == "open" else "Read-only Orchard checks"
+            name,
+            help="Launch Chromium" if name == "open" else "Read-only Orchard checks",
         ).add_argument("certificate", type=Path, nargs="?")
     args = parser.parse_args()
+    if args.mode == "gui":
+        return gui()
     if args.mode == "host":
         return host(args.ip)
     return controller(args.certificate, args.mode == "check")
@@ -260,5 +558,12 @@ if __name__ == "__main__":
         sys.exit(main())
     except subprocess.CalledProcessError as e:
         sys.exit(f"{Path(e.cmd[0]).name} failed. Check Wi-Fi, certificate and Deck status.")
-    except (OSError, ValueError, subprocess.SubprocessError, EOFError, KeyError, IndexError) as e:
+    except (
+        OSError,
+        ValueError,
+        subprocess.SubprocessError,
+        EOFError,
+        KeyError,
+        IndexError,
+    ) as e:
         sys.exit(f"Deck Wi-Fi stopped. {e}")

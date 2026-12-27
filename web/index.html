@@ -33,10 +33,17 @@
 <main id="pair" hidden>
   <form autocomplete="off">
     <h1>Pair this device</h1>
-    <label>Device name<input id="name" maxlength="24" required placeholder="iPad mini"></label>
-    <label>One-use code<input id="code" type="password" autocomplete="off" required inputmode="numeric" maxlength="8" pattern="[0-9]{8}"></label>
-    <button>Request access</button>
+    <div class="hint">Choose <b>Devices → Pair device</b> on the host. The code lasts 90 seconds.</div>
+    <label>Device name<input id="name" maxlength="24" required value="Tablet"></label>
+    <label>One-use code<input id="code" type="password" autocomplete="off" required inputmode="none" placeholder="8 digits" maxlength="8" pattern="[0-9]{8}"></label>
+    <button type="submit">Request access</button>
+    <div id="digits" role="group" aria-label="Pairing keypad"></div>
   </form>
+</main>
+<main id="approval" hidden>
+  <h1>Check your request</h1>
+  <strong id="matchID"></strong>
+  <div>In Deck → Devices, approve only this ID and choose your permissions.</div>
 </main>
 <main id="controls" hidden>
   <div id="board">

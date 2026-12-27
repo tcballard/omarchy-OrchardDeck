@@ -225,5 +225,90 @@ class TLS(unittest.IsolatedAsyncioTestCase):
                         await probe
 
 
+class PanelPairing(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        import pairing
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = Path(self.tmp.name)
+        self.d, _ = await setup(self.folder)
+        self.addAsyncCleanup(self.d.share.pause)
+        self.d.visible = True
+        self.panel = pairing.Pairing(self.d, self.folder)
+        await self.panel.handle({"op": "networks"})
+
+    async def test_code_lifetime_and_scope(self):
+        p = self.panel
+        r = self.d.share
+        await p.handle({"op": "showCode"})
+        self.assertEqual(len(p.panel()["digits"]), 8)
+        self.assertNotIn("wifi", self.d.local())
+        self.assertNotIn("wifi", self.d.state())
+        await p.handle({"op": "leave"})
+        self.assertFalse(r.code or p.panel()["digits"])
+        await p.handle({"op": "showCode"})
+        self.assertFalse(r.code)
+        await p.handle({"op": "networks"})
+        await p.handle({"op": "showCode"})
+        r.until = 0
+        self.assertFalse(p.panel()["digits"] or r.code)
+        self.d.desktop.locked = True
+        await p.handle({"op": "showCode"})
+        self.assertTrue(p.error)
+        self.assertFalse(r.code)
+        self.d.desktop.locked = False
+        await p.handle({"op": "showCode"})
+        await r.pause()
+        self.assertFalse(p.panel()["digits"] or p.panel()["fingerprint"])
+
+    async def test_network_change_and_no_silent_sharing(self):
+        p = self.panel
+        r = self.d.share
+        await r.pause()
+        with patch(
+            "pairing.wifi_addresses", return_value={IP: "wlan0", CLIENT: "wlan1"}
+        ) as wifi_list:
+            await p.handle({"op": "networks"})
+            self.assertEqual(len(p.panel()["choices"]), 2)
+            self.assertFalse(r.address)
+            await p.handle({"op": "shareWifi", "ip": "0.0.0.0"})
+            self.assertTrue(p.error)
+            wifi_list.return_value = {}
+            await p.handle({"op": "shareWifi", "ip": IP})
+            self.assertTrue(p.error)
+            self.assertFalse(r.address or (self.folder / "wifi").exists())
+            await p.handle({"op": "networks"})
+            self.assertTrue(p.error)
+            self.assertFalse(p.panel()["choices"])
+
+    async def test_recheck_after_comparison(self):
+        with (
+            patch.object(wifi, "route", return_value=CLIENT),
+            patch.object(wifi, "verify", side_effect=ssl.SSLError("peer changed")),
+            patch.object(wifi, "TOUCH", self.folder / "tablet"),
+        ):
+            with self.assertRaises(ssl.SSLError):
+                wifi.enrol(IP, "untrusted", None)
+            self.assertFalse(wifi.TOUCH.exists())
+
+    async def test_code_does_not_survive_close_during_unlock(self):
+        waiting = asyncio.Event()
+        release = asyncio.Event()
+
+        async def slow():
+            waiting.set()
+            await release.wait()
+            return True
+
+        self.d.desktop.unlocked = slow
+        task = asyncio.create_task(self.panel.handle({"op": "showCode"}))
+        await asyncio.wait_for(waiting.wait(), 1)
+        self.panel.close()
+        release.set()
+        await task
+        self.assertFalse(self.d.share.code or self.panel.panel()["digits"])
+
+
 if __name__ == "__main__":
     unittest.main()

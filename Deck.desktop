@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Deck
+Comment=Open the Omarchy Deck plugin
+Icon=preferences-desktop
+Exec=omarchy-shell shell summon tcballard.deck "{}"
+Terminal=false
+Categories=Utility;

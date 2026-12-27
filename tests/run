@@ -11,5 +11,6 @@ python3 tests/test_wifi.py -v
 if [[ ${1:-} == --all ]]; then
   python3 tests/idle.py
   python3 tests/panel.py
+  python3 tests/pair_ui.py
   python3 tests/browser.py
 fi

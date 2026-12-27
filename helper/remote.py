@@ -1,6 +1,7 @@
-"""HTTPS only. Authorization records and codes never leave this process for QML."""
+"""HTTPS only. Keep session tokens and authorisation records inside the helper."""
 
 import asyncio as aio
+import hashlib
 import ipaddress
 import json
 import re
@@ -63,6 +64,7 @@ class Remote:
     def __init__(self, deck):
         self.deck = deck
         self.address = ""
+        self.fingerprint = ""
         self.sessions = {}
         self.peers = {}
         self.attempts = deque()
@@ -109,6 +111,7 @@ class Remote:
             verify.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
             async with aio.timeout(2):
                 _, writer = await aio.open_connection(ip, run.addresses[0][1], ssl=verify)
+                der = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
                 writer.close()
                 await writer.wait_closed()
         except BaseException:
@@ -120,13 +123,14 @@ class Remote:
             await run.cleanup()
             raise ValueError("Sharing cancelled")
         self.probe = clock()
+        self.fingerprint = hashlib.sha256(der).hexdigest().upper()
         self.runner = run
         self.generation += 1
         self.deck.notify()
 
     async def pause(self):
         self.generation += 1
-        self.code = self.address = ""
+        self.code = self.address = self.fingerprint = ""
         self.sessions.clear()
         await self.feed.watch(None, False)
         peers, self.peers = self.peers, {}
@@ -149,7 +153,7 @@ class Remote:
                 online=t in self.peers,
                 minutes=max(0, int((s["end"] - clock() + 59) // 60)),
             )
-            for t, s in self.sessions.items()
+            for t, s in sorted(self.sessions.items(), key=lambda item: bool(item[1]["grants"]))
         ]
 
     def pair(self):
@@ -189,6 +193,8 @@ class Remote:
                 if clock() - then > 3 or not await self.deck.desktop.unlocked():
                     await self.pause()
                 self.probe = clock()
+                if clock() >= self.until:
+                    self.code = ""
                 for token, s in list(self.sessions.items()):
                     if clock() >= s["end"]:
                         await self.drop(token)
@@ -259,7 +265,11 @@ class Remote:
             token = secrets.token_urlsafe(32)
             tag = secrets.token_hex(4)
             self.sessions[token] = dict(
-                id=tag, name=data["name"], grants=[], end=clock() + 90, history=deque(maxlen=256)
+                id=tag,
+                name=data["name"],
+                grants=[],
+                end=clock() + 90,
+                history=deque(maxlen=256),
             )
             self.deck.notify()
             res = web.json_response({"id": tag}, headers=headers)

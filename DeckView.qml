@@ -8,6 +8,25 @@ Rectangle {
   property var service
   readonly property var dataModel: service ? service.state : null
   property int page: 0
+  readonly property var wifi: dataModel && dataModel.wifi || ({})
+  readonly property bool sharing: !!dataModel && !!dataModel.address
+  readonly property bool pendingApproval: devices.some(d => !d.grants.length)
+  property var networks: []
+  property bool viewingDevices: false
+  onPageChanged: {
+    if (page === 2 && service) {
+      viewingDevices = true
+      service.send({op:"networks"})
+    } else if (viewingDevices && service) {
+      viewingDevices = false
+      service.send({op:"leave"})
+    }
+  }
+  onWifiChanged: {
+    if (JSON.stringify(networks) !== JSON.stringify(wifi.choices || []))
+      networks = wifi.choices || []
+  }
+  onPendingApprovalChanged: if (pendingApproval) scroll.contentItem.contentY = 0
   property int slot: 0
   property var options: []
   readonly property var gridOrder: [2,3,8,6,7, 9,10,11,12,-1, 0,1,5,-2,4]
@@ -255,10 +274,94 @@ Rectangle {
         Column {
           width: scroll.availableWidth
           spacing: 12
+          ColumnLayout {
+            width: scroll.availableWidth
+            visible: !view.pendingApproval
+            spacing: 8
+            Caption {
+              Layout.fillWidth: true
+              text: view.sharing ? "Wi-Fi   /   " + view.dataModel.address.split(":")[0]
+                    : "Local only   /   Choose the Wi-Fi address your tablet will use."
+              font.bold: true
+              color: "#7dcfff"
+            }
+            Caption {
+              Layout.fillWidth: true
+              visible: !!text
+              text: view.wifi.error || ""
+              wrapMode: Text.Wrap
+              color: "#ffadb9"
+            }
+            RowLayout {
+              visible: !view.sharing
+              ComboBox {
+                id: network
+                Accessible.name: "Private Wi-Fi address"
+                font.pixelSize: 16
+                palette.button: "#202334"
+                palette.buttonText: "#dee4ff"
+                palette.window: "#202334"
+                palette.text: "#dee4ff"
+                palette.highlight: "#485580"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 48
+                model: view.networks
+                textRole: "label"
+                displayText: currentIndex < 0 ? "Select Wi-Fi" : currentText
+                onModelChanged: currentIndex = count === 1 ? 0 : -1
+              }
+              Key {
+                text: "Refresh"
+                Layout.fillWidth: false
+                Layout.preferredWidth: 104
+                enabled: !view.wifi.busy
+                onClicked: view.service.send({op:"networks"})
+              }
+              Key {
+                text: "Start sharing"
+                lit: true
+                Layout.fillWidth: false
+                Layout.preferredWidth: 156
+                enabled: !view.wifi.busy && network.currentIndex >= 0 && !!view.networks[network.currentIndex]
+                onClicked: view.service.send({op:"shareWifi",ip:view.networks[network.currentIndex].ip})
+              }
+            }
+            Caption {
+              Layout.fillWidth: true
+              wrapMode: Text.Wrap
+              color: "#b1c4fa"
+              text: view.wifi.busy ? "Checking…" : !view.sharing
+                    ? "Use a trusted private network. Locking the desktop ends sharing."
+                    : view.wifi.digits ? "Enter this one-use code on your device. Keep it private."
+                    : "Open Deck on the tablet. Enter the IP above and compare all four rows."
+            }
+            Caption {
+              visible: view.sharing && !view.wifi.digits
+              font.family: "monospace"
+              font.pixelSize: 18
+              text: ((view.wifi.fingerprint || "").match(/.{16}/g) || []).map(row => row.match(/.{4}/g).join("  ")).join("\n")
+            }
+            RowLayout {
+              visible: view.sharing
+              Caption {
+                visible: !!view.wifi.digits
+                font.pixelSize: 28
+                font.family: "monospace"
+                text: view.wifi.digits ? view.wifi.digits.slice(0,4) + " " + view.wifi.digits.slice(4) + "   " + view.wifi.seconds + "s" : ""
+              }
+              Key {
+                objectName: "pairDevice"
+                text: view.wifi.digits ? "Cancel code" : "Pair device"
+                lit: true
+                enabled: !view.wifi.busy
+                onClicked: view.service.send({op:view.wifi.digits ? "cancelCode" : "showCode"})
+              }
+            }
+          }
           Caption {
-            width: parent.width
-            text: view.dataModel && view.dataModel.address ? "https://" + view.dataModel.address + "   •   Run ./deck pair on this host"
-              : "Local only. Start sharing from the host terminal."
+            visible: view.pendingApproval
+            text: "Check the request ID and choose permissions for this device."
+            color: "#7dcfff"
           }
           Repeater {
             model: view.devices
@@ -267,11 +370,12 @@ Rectangle {
               required property var modelData
               required property int index
               property var current: view.dataModel && view.dataModel.devices[index] || modelData
+              property int selected: 0
               property bool waiting: !modelData.grants.length
               width: scroll.availableWidth
               Caption {
                 Layout.fillWidth: true
-                text: device.modelData.name + "   /   " + device.modelData.id + "   /   " +
+                text: device.modelData.id + "   /   " + device.modelData.name + "   /   " +
                   (device.waiting ? "Compare ID before approval" : (device.current.online ? "Online" : "Offline")
                   + "   /   " + device.current.minutes + " min left")
               }
@@ -287,6 +391,7 @@ Rectangle {
                   CheckBox {
                     id: permission
                     required property string modelData
+                    onCheckedChanged: device.selected += checked ? 1 : -1
                     text: grants.display(modelData)
                     implicitWidth: modelData === "workspace" ? 120 : 98
                     implicitHeight: 44
@@ -299,6 +404,7 @@ Rectangle {
                 Key {
                   visible: device.waiting
                   text: "Approve for 8 hours"
+                  enabled: device.selected > 0
                   lit: true
                   onClicked: {
                     let allowed = []

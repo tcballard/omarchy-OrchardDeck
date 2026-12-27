@@ -2,6 +2,7 @@
 
 import asyncio as aio
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -31,7 +32,7 @@ async def browser_test(tmp, demo=False):
     async with async_playwright() as p:
         browser = await p.chromium.launch(
             headless=not demo,
-            executable_path=os.getenv("CHROMIUM") or "chromium",
+            executable_path=os.getenv("CHROMIUM") or shutil.which("chromium"),
             env=wifi.browser_env(profile),
         )
         print("Chromium", browser.version, flush=True)
@@ -44,11 +45,12 @@ async def browser_test(tmp, demo=False):
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 await page.goto("https://" + r.address)
                 await page.fill("#name", name)
-                await page.fill("#code", r.pair())
-                await page.locator("#pair form button").tap()
+                for digit in r.pair():
+                    await page.get_by_role("button", name=digit, exact=True).tap()
+                await page.locator("#pair form button[type=submit]").tap()
                 await expect(page.locator("#status")).to_have_text("Waiting")
                 ident = next(x["id"] for x in r.devices() if x["name"] == name)
-                assert ident in await page.inner_text("#notice")
+                await expect(page.locator("#matchID")).to_have_text(ident)
                 await r.permit(ident, grants)
                 await expect(page.locator("#status")).to_have_text("Connected")
                 return page, ident

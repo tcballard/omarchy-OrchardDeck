@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Deck Controller
+Comment=Connect this touchscreen to Omarchy Deck over private Wi-Fi
+Icon=network-wireless
+Exec=deck-wifi gui
+Terminal=false
+Categories=Utility;

@@ -1,6 +1,6 @@
-# Pair two browsers
+# Pair two browsers from a terminal (optional)
 
-For Orchard on a trusted wireless LAN start with [the Wi-Fi launcher](wifi.md). The steps below also support other private network arrangements.
+For terminal-free pairing use [Deck → Devices and the touch launcher](wifi.md) instead. The steps below also support other private network arrangements.
 
 ## 1. Preflight
 

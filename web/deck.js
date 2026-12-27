@@ -48,6 +48,7 @@ function reset(message) {
   if(ws){const old=ws; ws=null; old.close();}
   ticket=null;
   status(message);
+  $('approval').hidden=true;
   if(pending) say('Connection lost. Check the host before tapping again.');
   pending='';
   resetMonitor();
@@ -72,6 +73,7 @@ function connect() {
   link.onclose=e=>{
     if(link!==ws) return;
     if(e.code===4003 || e.code===4001){
+      const waiting=!$('approval').hidden;
       reset('Unpaired');
       $('pair').hidden=false;
       $('controls').hidden=true;
@@ -80,6 +82,7 @@ function connect() {
       $('settings').hidden=true;
       $('outside').hidden=true;
       if(e.code===4001) say('Another tab is using this session.');
+      else if(waiting) say('Request denied or expired. Ask for a new code.');
       else if(state) say('Access ended. Pair again to continue.');
       state=null;mounted=false;editing=false;pendingKey=null;
       $('editTools').hidden=true;$('identity').hidden=false;
@@ -94,8 +97,12 @@ function connect() {
     received=Date.now();
     if(msg.pending){
       status('Waiting');
-      say('Match '+msg.pending+' in Deck → Devices on the host.',true);
+      $('pair').hidden=true;
+      $('approval').hidden=false;
+      $('matchID').textContent=msg.pending;
+      say('');
     }else if(msg.state){
+      $('approval').hidden=true;
       if(!connected) say('');
       state=msg.state;
       ticket=msg.ticket;
@@ -679,10 +686,23 @@ $('leave').onclick=()=>{
   $('prefs').close();
   if(stopped)reset('Offline');else connect();
 };
+for(const key of [...'123456789','Clear','0','⌫']){
+  const b=document.createElement('button');
+  b.type='button';
+  b.textContent=key;
+  if(key==='⌫') b.setAttribute('aria-label','Delete digit');
+  b.onclick=()=>{
+    const field=$('code');
+    if(field.disabled) return;
+    field.value=key==='Clear'?'':key==='⌫'?field.value.slice(0,-1):(field.value+key).slice(0,8);
+  };
+  $('digits').append(b);
+}
 document.querySelector('#pair form').onsubmit=async event=>{
   event.preventDefault();
-  const button=event.target.querySelector('button');
-  button.disabled=true;
+  const button=event.target.querySelector('[type=submit]');
+  if(button.disabled) return;
+  button.disabled=$('code').disabled=true;
   const body=JSON.stringify({name:$('name').value.trim(),code:$('code').value});
   $('code').value='';
   const abort=new AbortController();
@@ -693,7 +713,7 @@ document.querySelector('#pair form').onsubmit=async event=>{
     if(result.ok){$('pair').hidden=true;stopped=false;connect();}
     else say(result.status===429?'Too many attempts. Wait one minute.':'Check the name and request a fresh code.');
   }catch{say('Cannot reach the host.');}
-  finally{clearTimeout(deadline);button.disabled=false;}
+  finally{clearTimeout(deadline);button.disabled=$('code').disabled=false;}
 };
 window.addEventListener('offline',offline);
 window.addEventListener('online',()=>{if(!stopped)connect();});

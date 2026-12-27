@@ -12,6 +12,7 @@ from pathlib import Path
 from core import ROOT, Deck, clock
 from desktop import Desktop
 from remote import Remote
+from pairing import Pairing
 
 CONFIG = Path.home() / ".config/tcballard.deck"
 
@@ -42,13 +43,14 @@ async def main():
         loop.add_signal_handler(sig, stop.set)
     deck = Deck(Desktop(), CONFIG / "tiles.json")
     remote = deck.share = Remote(deck)
+    pairing = Pairing(deck, CONFIG)
     last = ""
     beat = clock()
     parent = os.getppid()
 
     def publish():
         nonlocal last
-        msg = json.dumps(deck.local(), separators=(",", ":"))
+        msg = json.dumps(dict(deck.local(), wifi=pairing.panel()), separators=(",", ":"))
         if msg != last:
             print(msg, flush=True)
             last = msg
@@ -62,7 +64,9 @@ async def main():
                         await remote.start(ip, CONFIG / "tls")
                         reply = "https://" + remote.address
                     case ["pair"]:
+                        pairing.cancel()
                         reply = remote.pair()
+                        publish()
                     case ["pause"]:
                         await remote.pause()
                         reply = "Paused"
@@ -82,7 +86,11 @@ async def main():
         match msg:
             case {"op": "open", "value": value}:
                 deck.visible = value is True
+                if not deck.visible:
+                    pairing.close()
                 deck.wake.set()
+            case {"op": "networks" | "shareWifi" | "showCode" | "cancelCode" | "leave"}:
+                await pairing.handle(msg)
             case {"op": "tap", "id": key}:
                 deck.notice = await deck.action(key)
             case {"op": "edit", "slot": slot, "id": key, "label": label}:
@@ -95,7 +103,7 @@ async def main():
                     deck.notice = "Request expired"
             case {"op": "pause"}:
                 await remote.pause()
-                deck.notice = "Sharing stopped"
+                deck.notice = ""
         publish()
 
     pending = set()
@@ -137,7 +145,7 @@ async def main():
         server = await aio.start_unix_server(admin, path, limit=512)
     except OSError:
         server = None
-        deck.notice = "Admin socket unavailable • local controls only"
+        deck.notice = "CLI unavailable • use Devices for Wi-Fi"
         publish()
     tasks.extend(aio.create_task(fn()) for fn in (deck.watch, deck.events, remote.monitor))
     tasks.append(aio.create_task(stop.wait()))

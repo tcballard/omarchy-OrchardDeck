@@ -6,5 +6,12 @@ python3 -c 'import pathlib; [compile(p.read_bytes(),str(p),"exec") for p in [pat
 mkdir -p dist
 tar --sort=name --format=gnu --mtime=@0 --owner=0 --group=0 --numeric-owner \
   --mode='u+rwX,go+rX,go-w' --transform='s,^,tcballard.deck/,' \
-  -cf - manifest.json Service.qml Panel.qml DeckView.qml LICENSE README.md deck deck-wifi docs/Deck-*.png helper/*.py web/*.{js,css,html,webp} docs/*.md | gzip -n > dist/tcballard.deck.tar.gz
+  -cf - manifest.json Service.qml Panel.qml DeckView.qml LICENSE README.md Deck.desktop Deck-Controller.desktop deck deck-wifi docs/Deck-*.png helper/*.py web/*.{js,css,html,webp} docs/*.md | gzip -n > dist/tcballard.deck.tar.gz
 sha256sum dist/tcballard.deck.tar.gz
+
+# Optional controller only. Extract into an empty staging directory for inspection.
+tar --sort=name --format=gnu --mtime=@0 --owner=0 --group=0 --numeric-owner \
+  --mode='u+rwX,go+rX,go-w' --transform='s,^deck-wifi$,.local/bin/deck-wifi,' \
+  --transform='s,^Deck-Controller.desktop$,.local/share/applications/Deck-Controller.desktop,' \
+  -cf - deck-wifi Deck-Controller.desktop | gzip -n > dist/Deck-Controller.tar.gz
+sha256sum dist/Deck-Controller.tar.gz
